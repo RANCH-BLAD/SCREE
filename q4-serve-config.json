@@ -8,6 +8,7 @@
   "env": {
     "LD_LIBRARY_PATH": "/home/ryzen/rocm/install/lib:/home/ryzen/rocm/install/lib/rocm_sysdeps/lib:/home/ryzen/rocm/install/lib/llvm/lib",
     "STRATA_EXPERIMENTAL_GFX1103": "1",
+    "STRATA_ROUTE_TAIL_SKIP": "7",
     "STRATA_IO_PREFETCH_DEPTH": "8",
     "STRATA_IO_PF_THREADS": "16",
     "STRATA_FILE_TIER_IDLE": "1",
@@ -15,7 +16,8 @@
     "STRATA_IO_PF_GATE_HI": "0",
     "STRATA_IO_PF_GATE": "1",
     "STRATA_IO_PF_AHEAD": "2",
-    "STRATA_LOOKAHEAD_K": "4"
+    "STRATA_LOOKAHEAD_K": "4",
+    "STRATA_ROUTE_TAIL_SKIP": "6"
   },
   "args": [
     "--pack",

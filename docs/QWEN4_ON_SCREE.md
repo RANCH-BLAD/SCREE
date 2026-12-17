@@ -113,6 +113,26 @@ The champion config, in the serve config's `env`:
 ```
 
 plus `--conversation-cache-mib 0` (parked-conversation RAM becomes page cache for experts).
+
+### Route-tail skip: the compounding win (+55% total)
+
+`STRATA_ROUTE_TAIL_SKIP=N` drops the N lowest-weight of the 8+1 active experts on the routed path.
+Upstream validated rank-7 skip quality-neutral on a 61-task suite (it ships as a default on CUDA
+gfx12); nothing has shipped it on an iGPU file tier, where its payoff *compounds* — every skipped
+expert is slab reads that never happen, the per-reply unique expert set shrinks, the page cache's
+coverage fraction grows, the hit rate climbs, and the drive traffic falls faster than linear:
+
+| tail skip | decode | expert demand/reply | drive traffic | cache hit |
+|---|---|---|---|---|
+| 0 (off), gate open, 1024 slots | 4.9 tok/s | 49.3 GB | 45.8 GB | 60.7% |
+| 7 (drop rank 8) | **7.6 tok/s (+55%)** | 27.9 GB | 26.5 GB | 75.7% |
+| 6 (drop ranks 7+8, unvalidated quality) | **8.6 tok/s** | 27.2 GB | 26.0 GB | 80.4% |
+
+Sanity at skip 6: "37 × 43 = 1,591, via (37×40)+(37×3)" — correct, with the decomposition. Shipped
+default here is skip 7 (upstream-validated); rank 6 is one number away in the serve config if you
+accept unvalidated quality. Sanity check: 4 tok/s → 7.6 → 8.6 tok/s in one night, +55-75% over
+the session's start, ~3.1 ms → ~1.0 ms per slab fetch.
+
 The remaining wall: ~1.4 GB/s of 2.3 GB/s effective drive bandwidth serving ~370 MB/token.
 Next levers, in order of expected payoff: a draft-acceptance-weighted prefetch key (expected
 miss bytes, not static router ranks — turns the cache into a value-density knapsack instead of
