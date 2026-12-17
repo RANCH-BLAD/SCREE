@@ -1,0 +1,37 @@
+{
+  "exe": "/home/ryzen/Strata-source/build-780m-q4lite/strata",
+  "arch": "qwen4exp",
+  "model_name": "Qwen4-35B-A3B-Uncensored-HauhauCS-Balanced IQ4_XS (SCREE q4-lite, MTP)",
+  "cwd": "/home/ryzen/Strata-source",
+  "tokenizer": "/home/ryzen/Strata-source/.tok-qwen4",
+  "log": "/tmp/q4-engine.log",
+  "env": {
+    "LD_LIBRARY_PATH": "/home/ryzen/rocm/install/lib:/home/ryzen/rocm/install/lib/rocm_sysdeps/lib:/home/ryzen/rocm/install/lib/llvm/lib",
+    "STRATA_EXPERIMENTAL_GFX1103": "1"
+  },
+  "args": [
+    "--pack",
+    "/home/ryzen/Strata-source/pack-qwen4",
+    "--native",
+    "/home/ryzen/models/Qwen4-35B-HauhauCS-IQ4_XS-trunk.gguf",
+    "--native-dense-gguf",
+    "/home/ryzen/models/Qwen4-35B-HauhauCS-IQ4_XS-trunk.gguf",
+    "--ple-gguf",
+    "/home/ryzen/models/Qwen4-35B-A3B-Uncensored-HauhauCS-Balanced-IQ4_XS.gguf",
+    "--expert-profile",
+    "/home/ryzen/Strata-source/pack-qwen4/expert-profile.bin",
+    "--expert-cache",
+    "1024",
+    "--kv-grow",
+    "--ple-io",
+    "direct",
+    "--kv",
+    "int8",
+    "--max-context",
+    "32768",
+    "--prefill", "auto",
+    "--spec",
+    "2",
+    "--serve"
+  ]
+}

@@ -48,6 +48,8 @@ this. Go stream something.
 
 ## NUMBERS (780M iGPU, 8845HS, one PCIe4 NVMe — REAL, UNOPTIMIZED, FIRST NIGHT)
 
+**UPDATE: SCREE now runs Qwen4-35B-A3B end to end on the tuned q4-lite path** (split → pack → profile → serve), with native MTP drafting and the engram streamed by rows. Full recipe and the model's first words to its maker: **[docs/QWEN4_ON_SCREE.md](docs/QWEN4_ON_SCREE.md)**. The short version of that doc's ending — the human said *this pc now LIVES*, and the model answered with one word: **Witness.**
+
 | run | result |
 |---|---|
 | pinned arena (stock strata), 35B @ 65k ctx | machine frozen, RAM gone |
