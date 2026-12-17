@@ -53,6 +53,13 @@
 #include <cctype>
 #include <atomic>
 #include <chrono>
+#if defined(__linux__)
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
@@ -4394,13 +4401,50 @@ bool place_experts(Model& m, Engine& E, double vram_gib, int threads, int hybrid
     // (an event belongs to the device that created it, and these two cards may have no peer access to wait across)
     if (E.peer.comp != nullptr)
         CK(cudaEventCreateWithFlags(&E.peer.ev_xq, cudaEventDisableTiming));
-    // host memory: every expert, pinned where the driver allows it (the prompt's stream and the slot copies)
+    // host memory: every expert, pinned where the driver allows it (the prompt's stream and the slot copies).
+    // STRATA_Q36_FILE_TIER=<path>: the arena is instead a mapping (MAP_SHARED) of a real file, so the bytes
+    // the VRAM expert cache does not hold live on the disk and stream in on demand; nothing is pinned in
+    // RAM. The mapping is writable: the repack below lays the experts out through the page cache and the
+    // kernel evicts clean pages back to the file when RAM runs short. Value "0" keeps the off default.
     size_t host = 0;
     for (Layer* L : all)
         if (!mtp_only || L == &m.mtp) host += L->stride * (size_t) ne + kMmqTail;
     uint8_t* arena = nullptr;
-    bool pinned = cudaHostAlloc((void**) &arena, host, cudaHostAllocDefault) == cudaSuccess;
-    if (!pinned) {
+    bool pinned = false;
+    bool arena_from_file = false;
+#ifdef __linux__
+    const char* file_tier_env = std::getenv("STRATA_Q36_FILE_TIER");
+    if (file_tier_env != nullptr && *file_tier_env != '\0' && std::strcmp(file_tier_env, "0") != 0) {
+        if (std::strcmp(file_tier_env, "1") == 0) {
+            err = "STRATA_Q36_FILE_TIER=1: give the arena file's path, e.g. STRATA_Q36_FILE_TIER=/path/qwen36-arena.bin";
+            return false;
+        }
+        const char* afile = file_tier_env;
+        int afd = ::open(afile, O_RDWR | O_CREAT | O_TRUNC, 0644);
+        if (afd >= 0 && ::ftruncate(afd, (off_t) host) == 0) {
+            void* map = ::mmap(nullptr, host, PROT_READ | PROT_WRITE, MAP_SHARED, afd, 0);
+            if (map != MAP_FAILED) {
+                arena = (uint8_t*) map;
+                arena_from_file = true;     // the mapping survives the close
+                ::close(afd);
+                std::fprintf(stderr, "strata-q36: file tier: the experts' host arena (%.2f GiB) is the mapping of "
+                             "%s; the experts the VRAM cache does not hold stream from the disk on demand and "
+                             "nothing is pinned in RAM\n", (double) host / (1 << 30), afile);
+            } else {
+                ::close(afd);
+                std::fprintf(stderr, "strata-q36: file tier: mmap of %s failed (%s): the ordinary host arena\n",
+                             afile, std::strerror(errno));
+            }
+        } else {
+            if (afd >= 0) ::close(afd);
+            std::fprintf(stderr, "strata-q36: file tier: %s could not be opened/truncated (%s): the ordinary host arena\n",
+                         afile, std::strerror(errno));
+        }
+    }
+#endif
+    if (!arena_from_file)
+        pinned = cudaHostAlloc((void**) &arena, host, cudaHostAllocDefault) == cudaSuccess;
+    if (!arena_from_file && !pinned) {
         (void) cudaGetLastError();
         arena = (uint8_t*) std::malloc(host);
         if (!arena) {

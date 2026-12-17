@@ -1,0 +1,17 @@
+{
+  "exe": "/home/ryzen/Strata-source/build-780m/strata",
+  "arch": "qwen35moe",
+  "model_name": "Qwen3.6-35B-A3B-UD-IQ3_XXS (SCREE file-tier)",
+  "cwd": "/home/ryzen/Strata-source",
+  "tokenizer": "/home/ryzen/Strata-source/.tok-qwen36",
+  "env": {
+    "LD_LIBRARY_PATH": "/home/ryzen/rocm/install/lib:/home/ryzen/rocm/install/lib/rocm_sysdeps/lib:/home/ryzen/rocm/install/lib/llvm/lib",
+    "STRATA_EXPERIMENTAL_GFX1103": "1",
+    "STRATA_Q36_FILE_TIER": "/home/ryzen/models/qwen36-arena.bin"
+  },
+  "args": [
+    "--native", "/home/ryzen/models/Qwen3.6-35B-A3B-UD-IQ3_XXS.gguf",
+    "--max-context", "65536",
+    "--prefill", "auto"
+  ]
+}
