@@ -79,6 +79,45 @@ Notes that matter:
 | + 2048-slot VRAM tier (calibrated ranks) | ~3.5 tok/s, **71.2% expert-cache hit** |
 | + 1024-slot tier (the robust config) | starts reliably, ~3-4 tok/s |
 
+### The tuned file tier (all measured, 128-token replies, 32k int8 KV, 1024 slots)
+
+The Qwen4 file tier **self-throttles its decode read-ahead** whenever its page-cache headroom
+estimate (EWMA) falls below 0.55 — on a 16 GB box it always does, so the gate sat CLOSED while the
+same logs admitted the page cache held 27-76% of decode reads. Forcing it open is the single
+biggest software win on this machine:
+
+| env | decode | drive traffic | read-ahead used |
+|---|---|---|---|
+| stock gate (self-closed), 60k sync faults, 3.1 ms/fetch | 3.3 tok/s | 49.5 GB/reply | — |
+| **`STRATA_IO_PF_GATE_LO=0 HI=0 GATE=1`, AHEAD=2, K=4, DEPTH=8, THREADS=16** | **4.9 tok/s (+40%)** | 45.8 GB | 37% |
+| + `IO_PF_AHEAD=4 K=8` (over-warm) | 2.5 tok/s | 88.4 GB | 19% |
+| AHEAD/K removed (cache goes cold past layer 1) | 2.2 tok/s | 103.9 GB | 17% |
+| DEPTH=16 (queue past saturation) | 4.5 tok/s | 48.7 GB | 31% |
+
+Reading the tea leaves (the engine prints all of it to the serve config's `"log"` file):
+
+- "decode waited N ms in F fetches" — the wall clock is this line. Run 1: 28.6 s of 32 s wall.
+- "the OS read X from storage for Y of expert reads" — X/Y is your **read amplification**; when it
+  exceeds ~1.1 the page cache is thrashing, and deeper prefetch becomes a cache *warmer*, not waste
+  (that is why removing "wasteful" prefetch doubled drive traffic).
+- "read-ahead used" is prefetch precision; 30-40% was the optimum here — below it you're heating a
+  cold house, above it you're pre-buying evictions.
+
+The champion config, in the serve config's `env`:
+
+```json
+"STRATA_IO_PF_GATE_LO": "0", "STRATA_IO_PF_GATE_HI": "0", "STRATA_IO_PF_GATE": "1",
+"STRATA_IO_PF_AHEAD": "2", "STRATA_LOOKAHEAD_K": "4",
+"STRATA_IO_PREFETCH_DEPTH": "8", "STRATA_IO_PF_THREADS": "16",
+"STRATA_FILE_TIER_IDLE": "1"
+```
+
+plus `--conversation-cache-mib 0` (parked-conversation RAM becomes page cache for experts).
+The remaining wall: ~1.4 GB/s of 2.3 GB/s effective drive bandwidth serving ~370 MB/token.
+Next levers, in order of expected payoff: a draft-acceptance-weighted prefetch key (expected
+miss bytes, not static router ranks — turns the cache into a value-density knapsack instead of
+LRU), the cwsr/hipBLASLt prefill table, and a smaller-quant cold copy of the streamed tier.
+
 All of it: 41 GB of weights, streaming off one NVMe, on a machine that "shouldn't" run this model.
 
 ---
